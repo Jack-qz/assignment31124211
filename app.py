@@ -32,6 +32,12 @@ if "announcements" not in st.session_state:
         {"Class": "All", "Subject": "General", "Title": "Spring Break Notice", "Due Date": "2026-04-01", "Details": "No classes from April 1 to April 10."}
     ])
 
+# Initialize Chat History
+if "chat_messages" not in st.session_state:
+    st.session_state.chat_messages = [
+        {"role": "assistant", "content": "Hello! I am your Shkolo Lite AI assistant. How can I help you manage your classroom today?"}
+    ]
+
 SUBJECTS = ["Mathematics", "Literature", "History", "Physics", "Chemistry", "Biology", "English", "Informatics"]
 
 # --- HEADER & SIDEBAR ---
@@ -40,7 +46,7 @@ st.markdown("A complete teacher portal for managing students, grades, attendance
 
 menu = st.sidebar.radio(
     "Navigation",
-    ["Dashboard", "Manage Students", "Manage Grades", "Attendance Tracker", "Homework & Notices", "Student Report Card"]
+    ["Dashboard", "Manage Students", "Manage Grades", "Attendance Tracker", "Homework & Notices", "Student Report Card", "🤖 Teacher AI Assistant"]
 )
 
 # --- 1. DASHBOARD ---
@@ -83,7 +89,6 @@ elif menu == "Manage Students":
     tab1, tab2 = st.tabs(["View & Filter Students", "Add New Student"])
     
     with tab1:
-        # Filter by class
         classes = ["All"] + sorted(st.session_state.students["Class"].unique().tolist())
         selected_class = st.selectbox("Filter by Class", classes)
         
@@ -126,7 +131,6 @@ elif menu == "Manage Grades":
     with tab1:
         st.dataframe(st.session_state.grades, use_container_width=True)
         
-        # Delete a specific grade entry by index
         if not st.session_state.grades.empty:
             st.subheader("Delete a Grade Entry")
             row_to_delete = st.number_input("Enter Row Index to Remove", min_value=0, max_value=len(st.session_state.grades)-1, step=1)
@@ -244,7 +248,6 @@ elif menu == "Student Report Card":
         st.subheader(f"Report Card: {selected_student} (Class {student_info['Class']})")
         st.caption(f"Email: {student_info['Email'] or 'N/A'}")
         
-        # Summary Metrics
         m1, m2, m3 = st.columns(3)
         avg = student_grades["Grade"].mean() if not student_grades.empty else 0.0
         unexcused_count = len(student_att[student_att["Status"] == "Absent (Unexcused)"])
@@ -261,10 +264,9 @@ elif menu == "Student Report Card":
         else:
             c1, c2 = st.columns([3, 2])
             with c1:
-                st.markdown("**Grade History**")
+                st.markdown("**Grade History & Download**")
                 st.dataframe(student_grades[["Subject", "Grade", "Type", "Date"]], use_container_width=True, hide_index=True)
                 
-                # Download CSV button
                 csv = student_grades.to_csv(index=False).encode("utf-8")
                 st.download_button(
                     label="📥 Download Report Card (CSV)",
@@ -276,3 +278,46 @@ elif menu == "Student Report Card":
                 st.markdown("**Subject Averages**")
                 subj_means = student_grades.groupby("Subject")["Grade"].mean()
                 st.bar_chart(subj_means)
+
+# --- 7. TEACHER AI ASSISTANT (CHATBOT) ---
+elif menu == "🤖 Teacher AI Assistant":
+    st.header("🤖 Teacher AI Assistant")
+    st.markdown("Ask questions about your students, request teaching ideas, or get help drafting classroom announcements.")
+
+    # Display chat history using Streamlit chat elements
+    for message in st.session_state.chat_messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    # Accept user input
+    if prompt := st.chat_input("Ask something about your class or students..."):
+        # Add user message to state and display
+        st.session_state.chat_messages.append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
+
+        # Generate intelligent contextual responses based on app state
+        response = ""
+        lower_prompt = prompt.lower()
+        
+        if "student" in lower_prompt or "how many" in lower_prompt:
+            total_studs = len(st.session_state.students)
+            response = f"You currently have **{total_studs} students** enrolled across your classes. You can check the 'Manage Students' tab for a detailed roster."
+        elif "average" in lower_prompt or "grade" in lower_prompt:
+            if not st.session_state.grades.empty:
+                overall_avg = st.session_state.grades["Grade"].mean()
+                response = f"The overall school/class average across all recorded grades is **{overall_avg:.2f}**."
+            else:
+                response = "There are no grades recorded in the system yet."
+        elif "absent" in lower_prompt or "attendance" in lower_prompt:
+            unexcused = len(st.session_state.attendance[st.session_state.attendance["Status"] == "Absent (Unexcused)"])
+            response = f"There are currently **{unexcused} unexcused absence(s)** logged in the system. Check the 'Attendance Tracker' tab for details."
+        elif "homework" in lower_prompt or "announcement" in lower_prompt or "notice" in lower_prompt:
+            response = "You can easily post new assignments or announcements by visiting the **'Homework & Notices'** tab on the sidebar!"
+        else:
+            response = f"I'm your Shkolo Lite co-pilot! I can help you summarize student performance, check attendance metrics, or give you advice on lesson planning. You asked: *'{prompt}'*"
+
+        # Add assistant response to state and display
+        st.session_state.chat_messages.append({"role": "assistant", "content": response})
+        with st.chat_message("assistant"):
+            st.markdown(response)
